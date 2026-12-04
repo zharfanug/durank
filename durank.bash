@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# durank v1.0.0 - https://github.com/zharfanug/durank
+# durank v1.0.1 - https://github.com/zharfanug/durank
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 TOOL_NAME=durank
 TOOL_REPO=zharfanug/durank
-TOOL_VERSION=1.0.0
+TOOL_VERSION=1.0.1
 
 # Logging and colors.
 
@@ -253,11 +253,16 @@ zn_self_update() {
   fi
 
   if [ ! -w "$_prefix/bin" ]; then
-    die "No write access to $_prefix/bin, run as root: sudo $TOOL_NAME -U"
+    case $_prefix in
+      /opt/*) die "No write access to $_prefix/bin, run as root: sudo $TOOL_NAME -U" ;;
+      *) die "No write access to $_prefix/bin, run -U as the user who installed it" ;;
+    esac
   fi
 
-  _latest=$(zn_latest_version)
-  [ -n "$_latest" ] || die "Could not get the latest version"
+  _latest=$(zn_latest_version) || die "Could not get the latest version"
+  case $_latest in
+    ''|*[!0-9.]*|.*|*.|*..*) die "Got an invalid latest version ('$(printf '%.40s' "$_latest")'), check your network or proxy" ;;
+  esac
 
   if ! zn_ver_gt "$_latest" "$TOOL_VERSION"; then
     log "$TOOL_NAME v$TOOL_VERSION is up to date"
@@ -266,6 +271,13 @@ zn_self_update() {
 
   log "Updating $TOOL_NAME v$TOOL_VERSION -> v$_latest"
   zn_install "$_prefix"
+
+  _now=$("$_prefix/bin/$TOOL_NAME" -v 2>/dev/null)
+  if [ "$_now" = "$TOOL_NAME v$_latest" ]; then
+    log "Updated to v$_latest"
+  else
+    die "Update finished but the installed copy reports '${_now:-nothing}', expected v$_latest"
+  fi
 }
 
 # Options every tool shares. Each tool defines show_help and calls
