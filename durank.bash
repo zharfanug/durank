@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# durank v1.0.2 - https://github.com/zharfanug/durank
+# durank v1.0.3 - https://github.com/zharfanug/durank
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 TOOL_NAME=durank
 TOOL_REPO=zharfanug/durank
-TOOL_VERSION=1.0.2
+TOOL_VERSION=1.0.3
 
 # Logging and colors.
 
@@ -208,8 +208,10 @@ zn_path_hint() {
   fi
 }
 
-# zn_install [PREFIX]: download, verify and install the latest release.
-zn_install() {
+# zn_install_files [PREFIX]: download, verify and swap in the latest release,
+# and (as root) link it. The part of an install an old copy runs during -U,
+# so keep it small and stable. Everything else belongs in zn_post_update.
+zn_install_files() {
   _prefix=${1:-$(zn_default_prefix)}
   _variant=$(zn_variant)
   _asset="$TOOL_NAME.$_variant"
@@ -246,12 +248,16 @@ zn_install() {
   if is_root; then
     ln -sf "$_target" "/usr/local/bin/$TOOL_NAME" || die "Could not link /usr/local/bin/$TOOL_NAME"
     log "Linked /usr/local/bin/$TOOL_NAME"
-  else
-    zn_path_hint "$_bin_dir"
   fi
 
   rm -rf "$_tmp"
   trap - EXIT INT TERM
+}
+
+# zn_install: fresh install from install.sh (always the newest code).
+zn_install() {
+  zn_install_files
+  is_root || zn_path_hint "$(zn_default_prefix)/bin"
 }
 
 # Self-update (-U).
@@ -306,18 +312,39 @@ zn_self_update() {
   fi
 
   log "Updating $TOOL_NAME v$TOOL_VERSION -> v$_latest"
-  zn_install "$_prefix"
+  zn_install_files "$_prefix"
 
-  _now=$("$_prefix/bin/$TOOL_NAME" -v 2>/dev/null)
-  if [ "$_now" = "$TOOL_NAME v$_latest" ]; then
-    log "Updated to v$_latest"
-  else
+  _new="$_prefix/bin/$TOOL_NAME"
+  _now=$("$_new" -v 2>/dev/null)
+  if [ "$_now" != "$TOOL_NAME v$_latest" ]; then
     die "Update finished but the installed copy reports '${_now:-nothing}', expected v$_latest"
   fi
+
+  # Hand over: the rest of the update runs in the NEW version's code.
+  exec "$_new" --post-update "$TOOL_VERSION"
+}
+
+# zn_post_update OLD_VERSION: runs in the new copy right after -U swapped it
+# in. Tools can define tool_post_update OLD_VERSION for config migrations,
+# service restarts, cleanup.
+zn_post_update() {
+  _old=$1
+  [ -n "$_old" ] || die "--post-update needs the previous version"
+
+  _self=$(readlink -f "$0" 2>/dev/null) || _self=$0
+  _prefix=${_self%/bin/*}
+
+  if command -v tool_post_update >/dev/null 2>&1; then
+    tool_post_update "$_old" \
+      || die "Post-update step failed, fix the problem and run: $TOOL_NAME --post-update $_old"
+  fi
+
+  is_root || zn_path_hint "$_prefix/bin"
+  log "Updated to v$TOOL_VERSION"
 }
 
 # Options every tool shares. Each tool defines show_help and calls
-# zn_common_opt "$1" before parsing its own arguments.
+# zn_common_opt "$@" before parsing its own arguments.
 
 zn_help_common() {
   cat <<EOF
@@ -339,6 +366,11 @@ zn_common_opt() {
       ;;
     -U)
       zn_self_update
+      exit $?
+      ;;
+    --post-update)
+      # Internal, not in help: run by the previous version after -U.
+      zn_post_update "$2"
       exit $?
       ;;
   esac
@@ -407,7 +439,7 @@ durank() {
 }
 
 main() {
-  zn_common_opt "$1"
+  zn_common_opt "$@"
   require_cmd_list du sort awk cut
 
   _count=10
