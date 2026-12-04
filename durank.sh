@@ -1,10 +1,10 @@
 #!/bin/sh
-# durank v1.0.1 - https://github.com/zharfanug/durank
+# durank v1.0.2 - https://github.com/zharfanug/durank
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 TOOL_NAME=durank
 TOOL_REPO=zharfanug/durank
-TOOL_VERSION=1.0.1
+TOOL_VERSION=1.0.2
 
 # Logging and colors.
 
@@ -152,11 +152,44 @@ zn_variant() {
   fi
 }
 
+# zn_realdir DIR: physical path (symlinks and trailing slashes resolved),
+# empty if DIR doesn't exist.
+zn_realdir() {
+  (cd "$1" 2>/dev/null && pwd -P)
+}
+
+# zn_path_hint BIN_DIR: warn only when typing the tool's name would NOT run
+# the copy in BIN_DIR: either BIN_DIR isn't in PATH, or another copy of the
+# tool comes earlier in PATH.
 zn_path_hint() {
   _bin=$1
-  case ":$PATH:" in
-    *":$_bin:"*) return 0 ;;
-  esac
+  _want=$(zn_realdir "$_bin")
+  _first=
+  _first_dir=
+  _in_path=
+
+  _old_ifs=$IFS
+  IFS=:
+  set -f
+  for _d in $PATH; do
+    [ -n "$_d" ] || continue
+    _real=$(zn_realdir "$_d")
+    [ -n "$_real" ] || continue
+    if [ -z "$_first" ] && [ -f "$_d/$TOOL_NAME" ] && [ -x "$_d/$TOOL_NAME" ]; then
+      _first=$_d/$TOOL_NAME
+      _first_dir=$_real
+    fi
+    [ "$_real" = "$_want" ] && _in_path=1
+  done
+  set +f
+  IFS=$_old_ifs
+
+  if [ -n "$_in_path" ]; then
+    [ "$_first_dir" = "$_want" ] && return 0
+    log_warn "$_first comes earlier in your PATH, so '$TOOL_NAME' runs that copy, not $_bin/$TOOL_NAME"
+    log_warn "Move $_bin before $(dirname "$_first") in PATH, or remove the other copy"
+    return 0
+  fi
 
   if [ -f "$HOME/.bashrc" ]; then
     # shellcheck disable=SC2088
@@ -170,6 +203,9 @@ zn_path_hint() {
   # shellcheck disable=SC2016
   printf '\n  echo '\''export PATH="%s:$PATH"'\'' >> %s\n\n' "$_bin" "$_rc" >&2
   log_warn "Then open a new shell. Install as root to get a /usr/local/bin/$TOOL_NAME link for all users instead."
+  if [ -n "$_first" ]; then
+    log_warn "Until then, '$TOOL_NAME' runs $_first"
+  fi
 }
 
 # zn_install [PREFIX]: download, verify and install the latest release.
