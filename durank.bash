@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# durank v1.0.3 - https://github.com/zharfanug/durank
+# durank v1.1.0 - https://github.com/zharfanug/durank
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 TOOL_NAME=durank
 TOOL_REPO=zharfanug/durank
-TOOL_VERSION=1.0.3
+TOOL_VERSION=1.1.0
 
 # Logging and colors.
 
-LOG_FILE=${LOG_FILE:-/tmp/${TOOL_NAME}.log}
+# Copy log lines to LOG_FILE when LOG_TO_FILE=true (units of the old diskmon
+# set both). No default file: a fixed name in /tmp could be a planted link.
+LOG_FILE=${LOG_FILE:-}
 LOG_TO_FILE=${LOG_TO_FILE:-false}
 
 # shellcheck disable=SC2034
@@ -25,19 +27,19 @@ else
 fi
 
 log_format() {
-  _level=$1
+  _zn_level=$1
   shift
-  _ts=$(date '+%Y-%m-%d %H:%M:%S %z')
-  _msg="$_ts - $_level : $*"
+  _zn_ts=$(date '+%Y-%m-%d %H:%M:%S %z')
+  _zn_msg="$_zn_ts - $_zn_level : $*"
 
-  case $_level in
-    WARN)  printf '%s\n' "$_ts - ${Y}WARN${C0} : $*" >&2 ;;
-    ERROR) printf '%s\n' "$_ts - ${R}ERROR${C0} : $*" >&2 ;;
-    *)     printf '%s\n' "$_msg" ;;
+  case $_zn_level in
+    WARN)  printf '%s\n' "$_zn_ts - ${Y}WARN${C0} : $*" >&2 ;;
+    ERROR) printf '%s\n' "$_zn_ts - ${R}ERROR${C0} : $*" >&2 ;;
+    *)     printf '%s\n' "$_zn_msg" ;;
   esac
 
-  if [ "$LOG_TO_FILE" = "true" ]; then
-    printf '%s\n' "$_msg" >>"$LOG_FILE"
+  if [ "$LOG_TO_FILE" = "true" ] && [ -n "$LOG_FILE" ]; then
+    printf '%s\n' "$_zn_msg" >>"$LOG_FILE"
   fi
 }
 
@@ -57,8 +59,8 @@ require_cmd() {
 }
 
 require_cmd_list() {
-  for _cmd do
-    require_cmd "$_cmd"
+  for _zn_cmd do
+    require_cmd "$_zn_cmd"
   done
 }
 
@@ -76,13 +78,13 @@ zn_asset_base() {
 
 # download URL OUTPUT: curl, falling back to wget. Returns non-zero on failure.
 download() {
-  _url=$1
-  _out=$2
+  _zn_url=$1
+  _zn_out=$2
 
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --connect-timeout 5 --max-time 60 -o "$_out" "$_url"
+    curl -fsSL --connect-timeout 5 --max-time 60 -o "$_zn_out" "$_zn_url"
   elif command -v wget >/dev/null 2>&1; then
-    wget -qO "$_out" --timeout=10 --tries=1 "$_url"
+    wget -qO "$_zn_out" --timeout=10 --tries=1 "$_zn_url"
   else
     log_error "Neither curl nor wget is available, please install one of them"
     return 1
@@ -91,11 +93,11 @@ download() {
 
 # fetch_asset NAME OUTPUT: get one release asset from zn_asset_base.
 fetch_asset() {
-  _base=$(zn_asset_base)
-  if [ -d "$_base" ]; then
-    cp "$_base/$1" "$2" 2>/dev/null
+  _zn_base=$(zn_asset_base)
+  if [ -d "$_zn_base" ]; then
+    cp "$_zn_base/$1" "$2" 2>/dev/null
   else
-    download "$_base/$1" "$2"
+    download "$_zn_base/$1" "$2"
   fi
 }
 
@@ -113,20 +115,20 @@ sha256_of() {
 # verify_sha256 FILE HASH_FILE: 0 = verified or skipped (with warning),
 # 1 = mismatch.
 verify_sha256() {
-  _expected=$(awk '{print $1; exit}' "$2" 2>/dev/null)
-  if [ -z "$_expected" ]; then
+  _zn_expected=$(awk '{print $1; exit}' "$2" 2>/dev/null)
+  if [ -z "$_zn_expected" ]; then
     log_warn "Checksum file is empty, checksum NOT verified"
     return 0
   fi
 
-  _actual=$(sha256_of "$1")
-  if [ -z "$_actual" ]; then
+  _zn_actual=$(sha256_of "$1")
+  if [ -z "$_zn_actual" ]; then
     log_warn "No sha256 tool found (sha256sum/shasum/sha256), checksum NOT verified"
     return 0
   fi
 
-  if [ "$_expected" != "$_actual" ]; then
-    log_error "Checksum mismatch for ${1##*/} (expected $_expected, got $_actual)"
+  if [ "$_zn_expected" != "$_zn_actual" ]; then
+    log_error "Checksum mismatch for ${1##*/} (expected $_zn_expected, got $_zn_actual)"
     return 1
   fi
 
@@ -162,49 +164,49 @@ zn_realdir() {
 # the copy in BIN_DIR: either BIN_DIR isn't in PATH, or another copy of the
 # tool comes earlier in PATH.
 zn_path_hint() {
-  _bin=$1
-  _want=$(zn_realdir "$_bin")
-  _first=
-  _first_dir=
-  _in_path=
+  _zn_bin=$1
+  _zn_want=$(zn_realdir "$_zn_bin")
+  _zn_first=
+  _zn_first_dir=
+  _zn_in_path=
 
-  _old_ifs=$IFS
+  _zn_old_ifs=$IFS
   IFS=:
   set -f
-  for _d in $PATH; do
-    [ -n "$_d" ] || continue
-    _real=$(zn_realdir "$_d")
-    [ -n "$_real" ] || continue
-    if [ -z "$_first" ] && [ -f "$_d/$TOOL_NAME" ] && [ -x "$_d/$TOOL_NAME" ]; then
-      _first=$_d/$TOOL_NAME
-      _first_dir=$_real
+  for _zn_d in $PATH; do
+    [ -n "$_zn_d" ] || continue
+    _zn_real=$(zn_realdir "$_zn_d")
+    [ -n "$_zn_real" ] || continue
+    if [ -z "$_zn_first" ] && [ -f "$_zn_d/$TOOL_NAME" ] && [ -x "$_zn_d/$TOOL_NAME" ]; then
+      _zn_first=$_zn_d/$TOOL_NAME
+      _zn_first_dir=$_zn_real
     fi
-    [ "$_real" = "$_want" ] && _in_path=1
+    [ "$_zn_real" = "$_zn_want" ] && _zn_in_path=1
   done
   set +f
-  IFS=$_old_ifs
+  IFS=$_zn_old_ifs
 
-  if [ -n "$_in_path" ]; then
-    [ "$_first_dir" = "$_want" ] && return 0
-    log_warn "$_first comes earlier in your PATH, so '$TOOL_NAME' runs that copy, not $_bin/$TOOL_NAME"
-    log_warn "Move $_bin before $(dirname "$_first") in PATH, or remove the other copy"
+  if [ -n "$_zn_in_path" ]; then
+    [ "$_zn_first_dir" = "$_zn_want" ] && return 0
+    log_warn "$_zn_first comes earlier in your PATH, so '$TOOL_NAME' runs that copy, not $_zn_bin/$TOOL_NAME"
+    log_warn "Move $_zn_bin before $(dirname "$_zn_first") in PATH, or remove the other copy"
     return 0
   fi
 
   if [ -f "$HOME/.bashrc" ]; then
     # shellcheck disable=SC2088
-    _rc="~/.bashrc"
+    _zn_rc="~/.bashrc"
   else
     # shellcheck disable=SC2088
-    _rc="~/.profile"
+    _zn_rc="~/.profile"
   fi
 
-  log_warn "$_bin is not in your PATH. Add it with:"
+  log_warn "$_zn_bin is not in your PATH. Add it with:"
   # shellcheck disable=SC2016
-  printf '\n  echo '\''export PATH="%s:$PATH"'\'' >> %s\n\n' "$_bin" "$_rc" >&2
+  printf '\n  echo '\''export PATH="%s:$PATH"'\'' >> %s\n\n' "$_zn_bin" "$_zn_rc" >&2
   log_warn "Then open a new shell. Install as root to get a /usr/local/bin/$TOOL_NAME link for all users instead."
-  if [ -n "$_first" ]; then
-    log_warn "Until then, '$TOOL_NAME' runs $_first"
+  if [ -n "$_zn_first" ]; then
+    log_warn "Until then, '$TOOL_NAME' runs $_zn_first"
   fi
 }
 
@@ -212,51 +214,54 @@ zn_path_hint() {
 # and (as root) link it. The part of an install an old copy runs during -U,
 # so keep it small and stable. Everything else belongs in zn_post_update.
 zn_install_files() {
-  _prefix=${1:-$(zn_default_prefix)}
-  _variant=$(zn_variant)
-  _asset="$TOOL_NAME.$_variant"
-  _bin_dir="$_prefix/bin"
-  _target="$_bin_dir/$TOOL_NAME"
+  _zn_prefix=${1:-$(zn_default_prefix)}
+  _zn_variant=$(zn_variant)
+  _zn_asset="$TOOL_NAME.$_zn_variant"
+  _zn_bin_dir="$_zn_prefix/bin"
+  _zn_target="$_zn_bin_dir/$TOOL_NAME"
 
-  _tmp=$(mktemp -d 2>/dev/null) || die "Could not create a temporary directory"
+  _zn_tmp=$(mktemp -d 2>/dev/null) || die "Could not create a temporary directory"
   # shellcheck disable=SC2064
-  trap "rm -rf '$_tmp'" EXIT INT TERM
+  trap "rm -rf '$_zn_tmp'" EXIT INT TERM
 
-  log "Downloading $_asset from $(zn_asset_base)"
-  fetch_asset "$_asset" "$_tmp/$_asset" || die "Failed to download $_asset"
+  log "Downloading $_zn_asset from $(zn_asset_base)"
+  fetch_asset "$_zn_asset" "$_zn_tmp/$_zn_asset" || die "Failed to download $_zn_asset"
 
-  if fetch_asset "$_asset.sha256" "$_tmp/$_asset.sha256"; then
-    verify_sha256 "$_tmp/$_asset" "$_tmp/$_asset.sha256" || die "Aborting install, nothing was changed"
+  if fetch_asset "$_zn_asset.sha256" "$_zn_tmp/$_zn_asset.sha256"; then
+    verify_sha256 "$_zn_tmp/$_zn_asset" "$_zn_tmp/$_zn_asset.sha256" || die "Aborting install, nothing was changed"
   else
-    log_warn "Could not get $_asset.sha256, checksum NOT verified"
+    log_warn "Could not get $_zn_asset.sha256, checksum NOT verified"
   fi
 
-  mkdir -p "$_bin_dir" || die "Could not create $_bin_dir"
+  mkdir -p "$_zn_bin_dir" || die "Could not create $_zn_bin_dir"
   if is_root; then
     # Explicit modes: a hardened umask (e.g. 027) would otherwise leave
     # these 750 and block other users from running the tool.
-    chmod 755 "$_prefix" "$_bin_dir" || die "Could not set permissions on $_prefix"
+    chmod 755 "$_zn_prefix" "$_zn_bin_dir" || die "Could not set permissions on $_zn_prefix"
   fi
 
   # Copy beside the target, then rename: replaces atomically, even while
   # the old copy is running (self-update).
-  cp "$_tmp/$_asset" "$_target.new" || die "Could not write to $_bin_dir"
-  chmod 755 "$_target.new"
-  mv -f "$_target.new" "$_target" || die "Could not install $_target"
-  log "Installed $_target ($_variant build)"
+  cp "$_zn_tmp/$_zn_asset" "$_zn_target.new" || die "Could not write to $_zn_bin_dir"
+  chmod 755 "$_zn_target.new"
+  mv -f "$_zn_target.new" "$_zn_target" || die "Could not install $_zn_target"
+  log "Installed $_zn_target ($_zn_variant build)"
 
   if is_root; then
-    ln -sf "$_target" "/usr/local/bin/$TOOL_NAME" || die "Could not link /usr/local/bin/$TOOL_NAME"
+    ln -sf "$_zn_target" "/usr/local/bin/$TOOL_NAME" || die "Could not link /usr/local/bin/$TOOL_NAME"
     log "Linked /usr/local/bin/$TOOL_NAME"
   fi
 
-  rm -rf "$_tmp"
+  rm -rf "$_zn_tmp"
   trap - EXIT INT TERM
 }
 
-# zn_install: fresh install from install.sh (always the newest code).
+# zn_install: fresh install from install.sh (always the newest code). The
+# installed copy then runs its own setup (tool_post_install), if it has any.
 zn_install() {
   zn_install_files
+  _zn_bin="$(zn_default_prefix)/bin/$TOOL_NAME"
+  "$_zn_bin" --post-install || die "Setup failed, fix the problem and run: $_zn_bin --post-install"
   is_root || zn_path_hint "$(zn_default_prefix)/bin"
 }
 
@@ -276,71 +281,80 @@ zn_ver_gt() {
 }
 
 zn_latest_version() {
-  _vf=$(mktemp 2>/dev/null) || return 1
-  if fetch_asset VERSION "$_vf"; then
-    tr -d ' \r\n' <"$_vf"
-    rm -f "$_vf"
+  _zn_vf=$(mktemp 2>/dev/null) || return 1
+  if fetch_asset VERSION "$_zn_vf"; then
+    tr -d ' \r\n' <"$_zn_vf"
+    rm -f "$_zn_vf"
   else
-    rm -f "$_vf"
+    rm -f "$_zn_vf"
     return 1
   fi
 }
 
 zn_self_update() {
-  _self=$(readlink -f "$0" 2>/dev/null) || _self=$0
-  _prefix=${_self%/bin/*}
+  _zn_self=$(readlink -f "$0" 2>/dev/null) || _zn_self=$0
+  _zn_prefix=${_zn_self%/bin/*}
 
-  if [ "$_self" != "$_prefix/bin/$TOOL_NAME" ]; then
-    die "$_self is not an installed copy, use the install script instead"
+  if [ "$_zn_self" != "$_zn_prefix/bin/$TOOL_NAME" ]; then
+    die "$_zn_self is not an installed copy, use the install script instead"
   fi
 
-  if [ ! -w "$_prefix/bin" ]; then
-    case $_prefix in
-      /opt/*) die "No write access to $_prefix/bin, run as root: sudo $TOOL_NAME -U" ;;
-      *) die "No write access to $_prefix/bin, run -U as the user who installed it" ;;
+  if [ ! -w "$_zn_prefix/bin" ]; then
+    case $_zn_prefix in
+      /opt/*) die "No write access to $_zn_prefix/bin, run as root: sudo $TOOL_NAME -U" ;;
+      *) die "No write access to $_zn_prefix/bin, run -U as the user who installed it" ;;
     esac
   fi
 
-  _latest=$(zn_latest_version) || die "Could not get the latest version"
-  case $_latest in
-    ''|*[!0-9.]*|.*|*.|*..*) die "Got an invalid latest version ('$(printf '%.40s' "$_latest")'), check your network or proxy" ;;
+  _zn_latest=$(zn_latest_version) || die "Could not get the latest version"
+  case $_zn_latest in
+    ''|*[!0-9.]*|.*|*.|*..*) die "Got an invalid latest version ('$(printf '%.40s' "$_zn_latest")'), check your network or proxy" ;;
   esac
 
-  if ! zn_ver_gt "$_latest" "$TOOL_VERSION"; then
+  if ! zn_ver_gt "$_zn_latest" "$TOOL_VERSION"; then
     log "$TOOL_NAME v$TOOL_VERSION is up to date"
     return 0
   fi
 
-  log "Updating $TOOL_NAME v$TOOL_VERSION -> v$_latest"
-  zn_install_files "$_prefix"
+  log "Updating $TOOL_NAME v$TOOL_VERSION -> v$_zn_latest"
+  zn_install_files "$_zn_prefix"
 
-  _new="$_prefix/bin/$TOOL_NAME"
-  _now=$("$_new" -v 2>/dev/null)
-  if [ "$_now" != "$TOOL_NAME v$_latest" ]; then
-    die "Update finished but the installed copy reports '${_now:-nothing}', expected v$_latest"
+  _zn_new="$_zn_prefix/bin/$TOOL_NAME"
+  _zn_now=$("$_zn_new" -v 2>/dev/null)
+  if [ "$_zn_now" != "$TOOL_NAME v$_zn_latest" ]; then
+    die "Update finished but the installed copy reports '${_zn_now:-nothing}', expected v$_zn_latest"
   fi
 
   # Hand over: the rest of the update runs in the NEW version's code.
-  exec "$_new" --post-update "$TOOL_VERSION"
+  exec "$_zn_new" --post-update "$TOOL_VERSION"
 }
 
 # zn_post_update OLD_VERSION: runs in the new copy right after -U swapped it
 # in. Tools can define tool_post_update OLD_VERSION for config migrations,
 # service restarts, cleanup.
 zn_post_update() {
-  _old=$1
-  [ -n "$_old" ] || die "--post-update needs the previous version"
+  _zn_old=$1
+  [ -n "$_zn_old" ] || die "--post-update needs the previous version"
 
-  _self=$(readlink -f "$0" 2>/dev/null) || _self=$0
-  _prefix=${_self%/bin/*}
+  _zn_self=$(readlink -f "$0" 2>/dev/null) || _zn_self=$0
+  _zn_prefix=${_zn_self%/bin/*}
 
   if command -v tool_post_update >/dev/null 2>&1; then
-    tool_post_update "$_old" \
-      || die "Post-update step failed, fix the problem and run: $TOOL_NAME --post-update $_old"
+    tool_post_update "$_zn_old" \
+      || die "Post-update step failed, fix the problem and run: $TOOL_NAME --post-update $_zn_old"
   fi
 
-  is_root || zn_path_hint "$_prefix/bin"
+  is_root || zn_path_hint "$_zn_prefix/bin"
   log "Updated to v$TOOL_VERSION"
+}
+
+# zn_post_install: runs in the installed copy right after install.sh put it
+# in place. Tools can define tool_post_install for setup (settings files,
+# hooks outside $PREFIX).
+zn_post_install() {
+  if command -v tool_post_install >/dev/null 2>&1; then
+    tool_post_install
+  fi
 }
 
 # Options every tool shares. Each tool defines show_help and calls
@@ -368,6 +382,11 @@ zn_common_opt() {
       zn_self_update
       exit $?
       ;;
+    --post-install)
+      # Internal, not in help: run by install.sh after installing.
+      zn_post_install
+      exit $?
+      ;;
     --post-update)
       # Internal, not in help: run by the previous version after -U.
       zn_post_update "$2"
@@ -381,6 +400,7 @@ zn_common_opt() {
 show_help() {
   cat <<EOF
 Usage: $TOOL_NAME [COUNT] [DIRECTORY]
+       $TOOL_NAME [DIRECTORY] [COUNT]
 
 Show disk usage of the entries in DIRECTORY, largest first.
 
@@ -445,15 +465,22 @@ main() {
   _count=10
   _dir=.
 
-  case $1 in
-    "") ;;
-    -*) die "Unknown option: $1 (see $TOOL_NAME -h)" ;;
-    *[!0-9]*) _dir=$1 ;;
-    *)
-      _count=$1
-      [ -n "$2" ] && _dir=$2
-      ;;
-  esac
+  [ $# -le 2 ] || die "Too many arguments (see $TOOL_NAME -h)"
+  # COUNT and DIRECTORY in either order: COUNT is the all-digits one. A
+  # directory named only with digits needs a path: ./2024
+  _seen_count='' _dir_set=''
+  for _arg do
+    case $_arg in
+      -*) die "Unknown option: $_arg (see $TOOL_NAME -h)" ;;
+      '') die "Empty argument (see $TOOL_NAME -h)" ;;
+      *[!0-9]*)
+        [ -z "$_dir_set" ] || die "Two directories given: $_dir and $_arg"
+        _dir=$_arg _dir_set=1 ;;
+      *)
+        [ -z "$_seen_count" ] || die "Two counts given: $_count and $_arg (a directory named with digits: ./$_arg)"
+        _count=$_arg _seen_count=1 ;;
+    esac
+  done
 
   durank "$_count" "$_dir"
 }

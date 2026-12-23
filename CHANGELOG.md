@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.1.0 - 2026-12-24
+
+### Added
+- COUNT and DIRECTORY work in either order: `durank /var/log 20` is the same as `durank 20 /var/log`.
+
+### Changed
+- Extra arguments are refused instead of silently ignored (`durank /var/log 20 x`, two counts, two directories). A directory named only with digits needs a path, e.g. `./2024`.
+- Logging to a file (`LOG_TO_FILE=true`) now needs `LOG_FILE` too; there's no default file in `/tmp` any more.
+
 ## v1.0.3 - 2026-12-04
 
 ### Changed
